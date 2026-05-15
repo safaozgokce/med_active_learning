@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between mb-3">
+    <div><h2>Etiketleme - {{ config.name }}</h2>
+        <small>Tur: {{ al_round }} | Strateji: {{ config.active_learning.strategy }} | Kalan: {{ remaining }}</small></div>
+    <a href="{% url 'disease_detail' slug=slug %}" class="btn btn-secondary">Geri</a>
+</div>
+
+<div class="card mb-3"><div class="card-body py-2">
+    Etiketlenen: <b id="labeled-count">0</b> / {{ samples|length }}
+    <div class="progress mt-1" style="height:5px"><div id="progress-bar" class="progress-bar bg-success" style="width:0%"></div></div>
+</div></div>
+
+{% if samples %}
+<div class="row">
+{% for s in samples %}
+<div class="col-6 col-md-3 mb-3">
+    <div class="card" id="card-{{ forloop.counter0 }}" data-filename="{{ s.filename }}" style="border:3px solid transparent">
+        <img src="{{ s.url }}" style="width:100%;height:180px;object-fit:contain;background:#000">
+        <div class="card-body p-2">
+            <small class="text-muted">{{ s.filename|truncatechars:20 }}</small>
+            <small class="text-danger float-end">{{ s.score }}</small>
+            <div class="mt-1">
+                {% for c in classes %}
+                <button class="btn btn-outline-primary btn-sm" onclick="labelSample('{{ s.filename }}','{{ c }}',{{ forloop.parentloop.counter0 }})">{{ c }}</button>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endfor %}
+</div>
+
+<div class="card mt-3 mb-5" style="position:sticky;bottom:0">
+    <div class="card-body d-flex justify-content-between">
+        <span>Tüm örnekleri etiketleyin.</span>
+        <div>
+            <button id="save-btn" class="btn btn-success" onclick="saveLabels(false)" disabled>Kaydet</button>
+            <button id="save-train-btn" class="btn btn-primary" onclick="saveLabels(true)" disabled>Kaydet ve Eğit</button>
+        </div>
+    </div>
+</div>
+{% else %}
+<p class="text-center mt-5">Etiketsiz veri kalmadı!</p>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const SLUG = '{{ slug }}', CSRF = '{{ csrf_token }}', TOTAL = {{ samples|length }};
+const labelMap = {};
+
+function labelSample(filename, className, cardIndex) {
+    labelMap[filename] = className;
+    const card = document.getElementById('card-' + cardIndex);
+    card.style.borderColor = '#198754';
+    card.querySelectorAll('.btn').forEach(b => {
+        b.classList.remove('btn-primary'); b.classList.add('btn-outline-primary');
+        if (b.textContent.trim() === className) { b.classList.remove('btn-outline-primary'); b.classList.add('btn-primary'); }
+    });
+    const count = Object.keys(labelMap).length;
+    document.getElementById('labeled-count').textContent = count;
+    document.getElementById('progress-bar').style.width = (count / TOTAL * 100) + '%';
+    document.getElementById('save-btn').disabled = (count === 0);
+    document.getElementById('save-train-btn').disabled = (count === 0);
+}
+
+function saveLabels(trainAfter) {
+    fetch(`/disease/${SLUG}/save-labels/`, {
+        method:'POST', headers:{'X-CSRFToken':CSRF, 'Content-Type':'application/json'},
+        body: JSON.stringify({labels: labelMap})
+    }).then(r => r.json()).then(data => {
+        if (trainAfter) {
+            const formData = new FormData();
+            formData.append('epochs', '10'); formData.append('lr', '0.0005'); formData.append('train_type', 'belirsiz');
+            fetch(`/disease/${SLUG}/train/`, {method:'POST', headers:{'X-CSRFToken':CSRF}, body:formData})
+            .then(() => { alert(data.moved_count + ' örnek etiketlendi. Eğitim başladı!'); window.location.href = `/disease/${SLUG}/`; });
+        } else {
+            alert(data.moved_count + ' örnek etiketlendi.');
+            window.location.href = `/disease/${SLUG}/`;
+        }
+    });
+}
+</script>
+{% endblock %}

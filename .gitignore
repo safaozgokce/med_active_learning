@@ -1,0 +1,137 @@
+# ============================================
+# Python
+# ============================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+*.manifest
+*.spec
+pip-log.txt
+pip-delete-this-directory.txt
+
+# ============================================
+# Sanal Ortamlar
+# ============================================
+venv/
+env/
+ENV/
+.venv/
+.env/
+
+# ============================================
+# Django
+# ============================================
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+media/
+
+# Django migrations (kullaniciya bagli, isteğe gore yorumlayin)
+# */migrations/*.py
+# !*/migrations/__init__.py
+
+# ============================================
+# PyTorch / Model Dosyalari
+# ============================================
+*.pth
+*.pt
+*.ckpt
+*.onnx
+*.h5
+
+# ============================================
+# Veri Setleri (HASTA VERILERI ICIN KRITIK!)
+# ============================================
+# datasets/ klasoru icindeki tum hastalik alanlari
+datasets/*/
+
+# Ama datasets klasorunun kendisi kalsin (bos klasor placeholder)
+!datasets/.gitkeep
+
+# Tum hasta verileri ve modeller
+**/patients/
+**/unlabeled/
+**/train/
+**/val/
+**/test/
+**/model/
+**/config.json
+
+# ============================================
+# Ortam Degiskenleri ve Gizli Bilgiler
+# ============================================
+.env
+.env.local
+.env.production
+*.pem
+*.key
+secrets.json
+credentials.json
+
+# ============================================
+# IDE / Editor Dosyalari
+# ============================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.pydevproject
+.spyderproject
+.spyproject
+
+# ============================================
+# Isletim Sistemi Dosyalari
+# ============================================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# ============================================
+# Jupyter Notebook
+# ============================================
+.ipynb_checkpoints/
+*.ipynb
+
+# ============================================
+# Testler ve Kapsama
+# ============================================
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+.hypothesis/
+
+# ============================================
+# Static / Media (toplama sonrasi)
+# ============================================
+staticfiles/
+mediafiles/
+
+# ============================================
+# Loglar ve Gecici Dosyalar
+# ============================================
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.bak
+*.backup

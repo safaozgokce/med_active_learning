@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row justify-content-center mt-5">
+    <div class="col-md-4">
+        <h3 class="text-center mb-4">Doktor Girişi</h3>
+        {% if form.errors %}<div class="alert alert-danger">Hatalı giriş.</div>{% endif %}
+        <form method="post">{% csrf_token %}
+            <div class="mb-3"><label>Kullanıcı Adı</label>{{ form.username }}</div>
+            <div class="mb-3"><label>Şifre</label>{{ form.password }}</div>
+            <button type="submit" class="btn btn-primary w-100">Giriş Yap</button>
+        </form>
+        <p class="text-center mt-3"><a href="{% url 'register' %}">Kayıt Ol</a></p>
+    </div>
+</div>
+{% endblock %}

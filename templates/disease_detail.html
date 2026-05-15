@@ -1,0 +1,257 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between mb-3">
+    <h2>{{ config.name }}</h2>
+    <div>
+        <a href="{% url 'labeling' slug=slug %}" class="btn btn-success {% if not has_model %}disabled{% endif %}">Etiketlemeye Başla</a>
+        <form method="post" action="{% url 'delete_disease' slug=slug %}" class="d-inline" onsubmit="return confirm('Emin misiniz?')">{% csrf_token %}<button class="btn btn-danger btn-sm">Sil</button></form>
+    </div>
+</div>
+
+<!-- VERİ SAYILARI -->
+<div class="row mb-3">
+    <div class="col-3"><div class="card text-center p-2"><h4 class="text-primary">{{ total_train }}</h4><small>Eğitim</small></div></div>
+    <div class="col-3"><div class="card text-center p-2"><h4 class="text-info">{{ total_val }}</h4><small>Doğrulama</small></div></div>
+    <div class="col-3"><div class="card text-center p-2"><h4>{{ total_test }}</h4><small>Test</small></div></div>
+    <div class="col-3"><div class="card text-center p-2"><h4 class="text-warning">{{ stats.unlabeled }}</h4><small>Etiketsiz</small></div></div>
+</div>
+
+<!-- EĞİTİM -->
+<div class="card mb-3"><div class="card-header">Model Eğitimi <span class="badge {% if status == 'training' %}bg-warning{% elif has_model %}bg-success{% else %}bg-secondary{% endif %} float-end">{% if status == 'training' %}Eğitiliyor{% elif has_model %}Hazır{% else %}Eğitilmedi{% endif %}</span></div>
+<div class="card-body"><div class="row">
+    <div class="col-3"><label>Epoch</label><input type="number" id="input-epochs" class="form-control" value="15"></div>
+    <div class="col-3"><label>LR</label><input type="number" id="input-lr" class="form-control" value="0.0005" step="0.0001"></div>
+    <div class="col-3 d-flex align-items-end"><button id="train-btn" class="btn btn-primary w-100" onclick="startTraining('belirsiz')">Eğit</button></div>
+    <div class="col-3 d-flex align-items-end"><small>AL Turu: <b>{{ config.active_learning.current_round }}</b></small></div>
+</div><div id="progress-bar" class="mt-2" style="display:none"><div class="progress"><div class="progress-bar progress-bar-striped progress-bar-animated" style="width:100%">Eğitiliyor...</div></div></div></div></div>
+
+<!-- METRİKLER -->
+{% if metrics %}
+<div class="row mb-3">
+    <div class="col-3"><div class="card text-center p-2"><h4 class="text-success">%{{ display.val_acc }}</h4><small>Doğruluk</small></div></div>
+    <div class="col-3"><div class="card text-center p-2"><h4 class="text-info">%{{ display.val_precision }}</h4><small>Kesinlik</small></div></div>
+    <div class="col-3"><div class="card text-center p-2"><h4 class="text-warning">%{{ display.val_recall }}</h4><small>Duyarlılık</small></div></div>
+    <div class="col-3"><div class="card text-center p-2"><h4 class="text-danger">%{{ display.val_f1 }}</h4><small>F1</small></div></div>
+</div>
+{% if metrics.test_acc %}<div class="card mb-3"><div class="card-body">Test: Acc:%{{ display.test_acc }} Pre:%{{ display.test_precision }} Rec:%{{ display.test_recall }} F1:%{{ display.test_f1 }}</div></div>{% endif %}
+{% if cm_rows %}<div class="card mb-3"><div class="card-header">Karmaşıklık Matrisi</div><div class="card-body"><table class="table table-bordered text-center" style="width:auto"><tr><th></th>{% for c in config.classes %}<th>T:{{ c }}</th>{% endfor %}</tr>{% for row in cm_rows %}<tr><th>G:{{ row.label }}</th>{% for v in row.values %}<td {% if forloop.counter0 == forloop.parentloop.counter0 %}class="table-success"{% endif %}><b>{{ v }}</b></td>{% endfor %}</tr>{% endfor %}</table></div></div>{% endif %}
+{% endif %}
+
+<!-- ==================== HASTA TEST PANELİ ==================== -->
+<div class="card mb-3"><div class="card-header d-flex justify-content-between">
+        <span>Hasta Test Paneli</span>
+        <span class="badge bg-info">Bekleyen: {{ pending_count }} / 20</span>
+    </div>
+    <div class="card-body">
+        <div class="row mb-3">
+            <div class="col-4"><label>Dosya Adı (opsiyonel)</label><input type="text" id="patient-filename" class="form-control" placeholder="ornek: hasta_001"></div>
+            <div class="col-5"><label>X-Ray Görseli</label><input type="file" id="patient-image" class="form-control" accept="image/*"></div>
+            <div class="col-3 d-flex align-items-end"><button class="btn btn-warning w-100" onclick="predictPatient()">Tahmin Et</button></div>
+        </div>
+
+        <div id="prediction-result" style="display:none" class="alert alert-light border">
+            <div class="row">
+                <div class="col-3"><img id="preview-image" src="" style="width:100%;max-height:200px;object-fit:contain;background:#000"></div>
+                <div class="col-5">
+                    <h5>Model Tahmini: <span id="prediction-label" class="badge bg-primary"></span></h5>
+                    <h6>Güven: <span id="prediction-confidence"></span>%</h6>
+                    <div id="probability-bars"></div>
+                </div>
+                <div class="col-4">
+                    <p><b>Doktor Etiketi:</b></p>
+                    {% for c in config.classes %}
+                    <button class="btn btn-outline-primary mb-1 label-btn" onclick="setDoctorLabel('{{ c }}')">{{ c }}</button>
+                    {% endfor %}
+                    <hr>
+                    <button class="btn btn-success w-100" id="save-patient-btn" onclick="savePatient()" disabled>Kaydet</button>
+                </div>
+            </div>
+        </div>
+
+        <h6 class="mt-3">Kaydedilen Hastalar <small class="text-muted">(toplam: <span id="patient-total">{{ patients|length }}</span>)</small></h6>
+        <div style="max-height:300px;overflow-y:auto">
+            <table class="table table-sm table-hover" id="patient-table">
+                <thead><tr><th>Tarih</th><th>Dosya</th><th>Tahmin</th><th>Güven</th><th>Etiket</th><th>Durum</th></tr></thead>
+                <tbody>
+                {% for p in patients reversed %}
+                <tr style="cursor:pointer" onclick="showPreview('{{ p.filename }}','/media/{{ slug }}/patients/images/{{ p.filename }}')">
+                    <td>{{ p.date }}</td><td>{{ p.filename }}</td>
+                    <td><span class="badge bg-secondary">{{ p.prediction }}</span></td>
+                    <td>%{{ p.confidence }}</td>
+                    <td><span class="badge bg-primary">{{ p.label }}</span></td>
+                    <td>{% if p.trained %}<span class="badge bg-success">Eğitildi</span>{% else %}<span class="badge bg-warning text-dark">Bekliyor</span>{% endif %}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ÖNİZLEME MODAL -->
+<div class="modal fade" id="previewModal"><div class="modal-dialog modal-lg"><div class="modal-content">
+    <div class="modal-header"><h5 id="modal-title">Görsel</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body text-center"><img id="modal-image" src="" class="img-fluid"></div>
+</div></div></div>
+
+<!-- ==================== MODEL GEÇMİŞİ ==================== -->
+{% if history %}
+<div class="card mb-3"><div class="card-header">Model Eğitim Geçmişi</div>
+    <div class="card-body">
+        <table class="table table-sm table-hover">
+            <thead><tr><th>Versiyon</th><th>Tarih</th><th>Tür</th><th>Epoch</th><th>LR</th><th></th></tr></thead>
+            <tbody>
+            {% for entry in history reversed %}
+            <tr>
+                <td><b>v{{ entry.version|default:forloop.revcounter }}</b></td>
+                <td>{{ entry.timestamp|truncatechars:16 }}</td>
+                <td>{% if entry.train_type and 'hasta' in entry.train_type %}<span class="badge bg-primary">{{ entry.train_type }}</span>{% else %}<span class="badge bg-warning text-dark">Belirsiz örneklerle</span>{% endif %}</td>
+                <td>{{ entry.epochs }}</td>
+                <td>{{ entry.lr }}</td>
+                <td><button class="btn btn-outline-secondary btn-sm" onclick="showHistoryChart({{ forloop.revcounter0 }})">Grafik</button></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <div id="history-chart-container" style="display:none">
+            <h6 id="history-chart-title"></h6>
+            <canvas id="history-chart" height="100"></canvas>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- VERİ YÜKLE -->
+<div class="card mb-3"><div class="card-header">Veri Yükle</div><div class="card-body"><div class="row">
+    <div class="col-3"><select id="upload-target" class="form-select" onchange="document.getElementById('class-div').style.display=(this.value=='unlabeled'?'none':'block')"><option value="unlabeled">Etiketsiz</option><option value="train">Eğitim</option><option value="val">Doğrulama</option><option value="test">Test</option></select></div>
+    <div class="col-2" id="class-div" style="display:none"><select id="upload-class" class="form-select">{% for c in config.classes %}<option>{{ c }}</option>{% endfor %}</select></div>
+    <div class="col-5"><input type="file" id="upload-files" class="form-control" accept="image/*" multiple></div>
+    <div class="col-2"><button class="btn btn-outline-primary w-100" onclick="uploadData()">Yükle</button></div>
+</div><div id="upload-result" class="mt-2"></div></div></div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const SLUG = '{{ slug }}', CSRF = '{{ csrf_token }}';
+let currentPrediction = {};
+let selectedLabel = null;
+
+// ===== EĞİTİM =====
+function startTraining(trainType) {
+    document.getElementById('train-btn').disabled = true;
+    document.getElementById('progress-bar').style.display = 'block';
+    const formData = new FormData();
+    formData.append('epochs', document.getElementById('input-epochs').value);
+    formData.append('lr', document.getElementById('input-lr').value);
+    formData.append('train_type', trainType);
+    fetch(`/disease/${SLUG}/train/`, {method:'POST', headers:{'X-CSRFToken':CSRF}, body:formData})
+    .then(r => r.json()).then(() => pollTrainingStatus());
+}
+function pollTrainingStatus() {
+    const interval = setInterval(() => {
+        fetch(`/disease/${SLUG}/status/`).then(r => r.json()).then(data => {
+            if (data.status === 'completed' || data.status === 'error') { clearInterval(interval); location.reload(); }
+        });
+    }, 3000);
+}
+{% if status == 'training' %}pollTrainingStatus();{% endif %}
+
+// ===== HASTA TAHMİN =====
+function predictPatient() {
+    const fileInput = document.getElementById('patient-image');
+    if (!fileInput.files.length) { alert('Görsel seçin.'); return; }
+    const formData = new FormData();
+    formData.append('image', fileInput.files[0]);
+    formData.append('filename', document.getElementById('patient-filename').value);
+    fetch(`/disease/${SLUG}/patient-predict/`, {method:'POST', headers:{'X-CSRFToken':CSRF}, body:formData})
+    .then(r => r.json()).then(data => {
+        if (data.error) { alert(data.error); return; }
+        currentPrediction = data;
+        selectedLabel = null;
+        document.getElementById('prediction-result').style.display = 'block';
+        document.getElementById('preview-image').src = data.image_url;
+        document.getElementById('prediction-label').textContent = data.prediction;
+        document.getElementById('prediction-confidence').textContent = data.confidence;
+        let barsHtml = '';
+        for (const [cls, prob] of Object.entries(data.all_probs)) {
+            barsHtml += `<div class="mb-1"><small>${cls}: %${prob}</small><div class="progress" style="height:8px"><div class="progress-bar" style="width:${prob}%"></div></div></div>`;
+        }
+        document.getElementById('probability-bars').innerHTML = barsHtml;
+        document.querySelectorAll('.label-btn').forEach(b => { b.classList.remove('btn-primary'); b.classList.add('btn-outline-primary'); });
+        document.getElementById('save-patient-btn').disabled = true;
+    });
+}
+function setDoctorLabel(label) {
+    selectedLabel = label;
+    document.querySelectorAll('.label-btn').forEach(b => {
+        b.classList.remove('btn-primary'); b.classList.add('btn-outline-primary');
+        if (b.textContent.trim() === label) { b.classList.remove('btn-outline-primary'); b.classList.add('btn-primary'); }
+    });
+    document.getElementById('save-patient-btn').disabled = false;
+}
+function savePatient() {
+    if (!selectedLabel || !currentPrediction.file_name) return;
+    document.getElementById('save-patient-btn').disabled = true;
+    fetch(`/disease/${SLUG}/patient-save/`, {
+        method:'POST', headers:{'X-CSRFToken':CSRF, 'Content-Type':'application/json'},
+        body: JSON.stringify({
+            patient_id: currentPrediction.patient_id, file_name: currentPrediction.file_name,
+            prediction: currentPrediction.prediction, confidence: currentPrediction.confidence,
+            label: selectedLabel
+        })
+    }).then(r => r.json()).then(data => {
+        let msg = data.message;
+        if (data.auto_train) msg += ' 20 hasta birikti, otomatik eğitim başladı!';
+        alert(msg);
+        location.reload();
+    });
+}
+
+// ===== ÖNİZLEME =====
+function showPreview(filename, url) {
+    document.getElementById('modal-image').src = url;
+    document.getElementById('modal-title').textContent = filename;
+    new bootstrap.Modal(document.getElementById('previewModal')).show();
+}
+
+// ===== MODEL GEÇMİŞİ GRAFİĞİ =====
+const historyData = {{ history|safe }};
+let activeChart = null;
+function showHistoryChart(reverseIndex) {
+    const index = historyData.length - 1 - reverseIndex;
+    const entry = historyData[index];
+    if (!entry) return;
+    document.getElementById('history-chart-container').style.display = 'block';
+    document.getElementById('history-chart-title').textContent = `v${entry.version || (index+1)} - ${(entry.timestamp || '').substring(0,10)} - ${entry.train_type || 'belirsiz'}`;
+    if (activeChart) activeChart.destroy();
+    activeChart = new Chart(document.getElementById('history-chart'), {
+        type: 'line',
+        data: {
+            labels: entry.train_acc_history.map((_, i) => 'E' + (i+1)),
+            datasets: [
+                {label:'Eğitim Doğruluk', data:entry.train_acc_history.map(v=>(v*100).toFixed(1)), borderColor:'blue', fill:false},
+                {label:'Doğrulama Doğruluk', data:entry.val_acc_history.map(v=>(v*100).toFixed(1)), borderColor:'green', fill:false},
+                {label:'Eğitim Kayıp', data:entry.train_loss_history, borderColor:'red', borderDash:[5,5], fill:false, yAxisID:'y1'},
+                {label:'Doğrulama Kayıp', data:entry.val_loss_history, borderColor:'orange', borderDash:[5,5], fill:false, yAxisID:'y1'},
+            ]
+        },
+        options:{scales:{y:{min:0,max:100,title:{display:true,text:'%'}}, y1:{position:'right',title:{display:true,text:'Kayıp'},grid:{drawOnChartArea:false}}}}
+    });
+}
+
+// ===== VERİ YÜKLE =====
+function uploadData() {
+    const formData = new FormData();
+    const files = document.getElementById('upload-files').files;
+    for (let i = 0; i < files.length; i++) formData.append('images', files[i]);
+    formData.append('target', document.getElementById('upload-target').value);
+    formData.append('class_name', document.getElementById('upload-class')?.value || '');
+    fetch(`/disease/${SLUG}/upload/`, {method:'POST', headers:{'X-CSRFToken':CSRF}, body:formData})
+    .then(r => r.json()).then(data => {
+        document.getElementById('upload-result').innerHTML = '<div class="alert alert-success">' + data.message + '</div>';
+        setTimeout(() => location.reload(), 1000);
+    });
+}
+</script>
+{% endblock %}

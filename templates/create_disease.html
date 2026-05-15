@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <h3 class="mb-4">Yeni Hastalık Alanı</h3>
+        <form method="post">{% csrf_token %}
+            <div class="mb-3"><label>Hastalık Adı</label>
+                <input type="text" name="name" class="form-control" placeholder="Pnömoni Tespiti" required></div>
+            <div class="mb-3"><label>Sınıflar (virgül ile)</label>
+                <input type="text" name="classes" class="form-control" placeholder="NORMAL,OPACITY" required></div>
+            <div class="row">
+                <div class="col-6 mb-3"><label>Kanal</label>
+                    <select name="in_channels" class="form-select"><option value="1">1-Gri</option><option value="3">3-RGB</option></select></div>
+                <div class="col-6 mb-3"><label>Boyut</label>
+                    <select name="image_size" class="form-select"><option value="224">224</option><option value="128">128</option></select></div>
+            </div>
+            <div class="row">
+                <div class="col-6 mb-3"><label>Strateji</label>
+                    <select name="al_strategy" class="form-select"><option value="entropy">Entropi</option><option value="least_confidence">Düşük Güven</option><option value="margin">Marjin</option></select></div>
+                <div class="col-6 mb-3"><label>Tur Başı Örnek</label>
+                    <input type="number" name="query_size" class="form-control" value="20" min="5"></div>
+            </div>
+            <button type="submit" class="btn btn-primary">Oluştur</button>
+            <a href="{% url 'home' %}" class="btn btn-secondary">İptal</a>
+        </form>
+    </div>
+</div>
+{% endblock %}

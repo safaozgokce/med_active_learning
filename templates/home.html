@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between mb-3">
+    <h2>Hastalık Alanları</h2>
+    <a href="{% url 'create_disease' %}" class="btn btn-primary">+ Yeni Alan</a>
+</div>
+{% if diseases %}
+<div class="row">
+    {% for d in diseases %}
+    <div class="col-md-4 mb-3">
+        <div class="card">
+            <div class="card-body">
+                <h5>{{ d.name }}</h5>
+                <p>Sınıflar: {% for c in d.classes %}<span class="badge bg-secondary">{{ c }}</span> {% endfor %}</p>
+                <p>Etiketli: <b>{{ d.labeled_count }}</b> | Etiketsiz: <b>{{ d.unlabeled_count }}</b> | AL Turu: <b>{{ d.al_round }}</b></p>
+                {% if d.accuracy %}<p>Doğruluk: <b>%{{ d.accuracy }}</b></p>{% endif %}
+                <a href="{% url 'disease_detail' slug=d.slug %}" class="btn btn-outline-primary btn-sm">Detay</a>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<p class="text-center text-muted mt-5">Henüz alan oluşturulmamış.</p>
+{% endif %}
+{% endblock %}
